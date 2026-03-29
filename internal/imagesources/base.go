@@ -3,6 +3,7 @@
 package imagesources
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"image"
@@ -28,32 +29,38 @@ type ImageSourceLocal struct {
 	BasePath string // base path of the mounted disk
 }
 
-func (i *ImageSourceLocal) GetImage(ctx context.Context, fileName string) (image.Image, string, error) {
-	// Ensure the path is safe and doesn't contain directory traversal
+func (i *ImageSourceLocal) GetFile(ctx context.Context, fileName string) ([]byte, error) {
 	cleanPath := filepath.Clean(fileName)
 	if filepath.IsAbs(cleanPath) || strings.Contains(cleanPath, "..") {
-		return nil, "", fmt.Errorf("invalid image path")
+		return nil, fmt.Errorf("invalid image path")
 	}
 
 	fullPath := filepath.Join(i.BasePath, cleanPath)
 
-	_, err := os.Stat(fullPath)
+	fileInfo, err := os.Stat(fullPath)
 	if err != nil {
-		return nil, "", fmt.Errorf("failed to stat image: %w", err)
+		return nil, fmt.Errorf("failed to stat image: %w", err)
 	}
 
-	file, err := os.Open(fullPath)
-	if err != nil {
-		return nil, "", fmt.Errorf("failed to open image: %w", err)
+	if err := validateImageSize(fileInfo.Size(), i.MaxFileSizeInBytes); err != nil {
+		return nil, err
 	}
-	defer file.Close()
 
-	fileStat, _ := file.Stat()
-	if err := validateImageSize(fileStat.Size(), i.MaxFileSizeInBytes); err != nil {
+	rawFile, err := os.ReadFile(fullPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read image: %w", err)
+	}
+
+	return rawFile, nil
+}
+
+func (i *ImageSourceLocal) GetImage(ctx context.Context, fileName string) (image.Image, string, error) {
+	rawFile, err := i.GetFile(ctx, fileName)
+	if err != nil {
 		return nil, "", err
 	}
 
-	img, format, err := image.Decode(file)
+	img, format, err := image.Decode(bytes.NewReader(rawFile))
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to decode image: %w", err)
 	}

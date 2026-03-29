@@ -14,33 +14,46 @@ type ImageSourceHTTP struct {
 	SourceImageValidations
 }
 
-func (i ImageSourceHTTP) GetImage(ctx context.Context, url string) (image.Image, string, error) {
+func (i ImageSourceHTTP) GetFile(ctx context.Context, url string) ([]byte, error) {
 	if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
-		return nil, "", fmt.Errorf("invalid URL")
+		return nil, fmt.Errorf("invalid URL")
 	}
 
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
-		return nil, "", fmt.Errorf("failed to create request: %w", err)
+		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return nil, "", fmt.Errorf("failed to fetch image: %w", err)
+		return nil, fmt.Errorf("failed to fetch image: %w", err)
 	}
 	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("failed to fetch image: status code %d", resp.StatusCode)
+	}
 
 	buf := new(bytes.Buffer)
 	n, err := io.Copy(buf, resp.Body)
 	if err != nil {
-		return nil, "", fmt.Errorf("failed to read image data: %w", err)
+		return nil, fmt.Errorf("failed to read image data: %w", err)
 	}
 
 	if err := validateImageSize(n, i.MaxFileSizeInBytes); err != nil {
+		return nil, err
+	}
+
+	return buf.Bytes(), nil
+}
+
+func (i ImageSourceHTTP) GetImage(ctx context.Context, url string) (image.Image, string, error) {
+	rawFile, err := i.GetFile(ctx, url)
+	if err != nil {
 		return nil, "", err
 	}
 
-	img, format, err := image.Decode(bytes.NewReader(buf.Bytes()))
+	img, format, err := image.Decode(bytes.NewReader(rawFile))
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to decode image: %w", err)
 	}

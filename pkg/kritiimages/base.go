@@ -58,6 +58,16 @@ type KritiImages struct {
 // Returns a bytes.Buffer pointer and an error.
 func (k *KritiImages) Transform(ctx context.Context, path string, dest *DestinationImage, options map[TransformationOption]string) (*bytes.Buffer, error) {
 	source := k.getImageSource(path)
+
+	if HasPassthruOption(options) {
+		rawFile, err := source.GetFile(ctx, path)
+		if err != nil {
+			return nil, ErrSourceImageNotFound
+		}
+
+		return bytes.NewBuffer(rawFile), nil
+	}
+
 	img, imgFormat, err := source.GetImage(ctx, path)
 	if err != nil {
 		return nil, ErrSourceImageNotFound

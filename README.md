@@ -41,6 +41,9 @@ GET /cgi/images/tr:width=500,brightness=20,contrast=30,format=webp/image1.jpg
 # Blur with rotation
 GET /cgi/images/tr:blur=10,rotate=45,background=white/image1.jpg
 
+# Passthru raw file (ignores all other transforms)
+GET /cgi/images/tr:passthru/icons/logo.svg
+
 # URL based image source, always escape image path
 GET /cgi/images/tr:flip=hv/https%3A%2F%2Fimages.unsplash.com%2Fphoto-1764782979306-1e489462d895
 ```
@@ -71,6 +74,7 @@ GET /cgi/images/tr:flip=hv/https%3A%2F%2Fimages.unsplash.com%2Fphoto-17647829793
 - `format` - Output format (`jpeg`, `png`, `webp`)
 - `quality` - JPEG/WebP quality (1-100, higher = better quality)
 - `background` - Background color (hex: `#ff0000`, named: `red`, rgb: `rgb(255,0,0)`)
+- `passthru` - Return source bytes as-is and ignore all other transforms (aliases: `pass`, `passthrough`, `orig`, `original`, `none`)
 
 ## 🔧 Upload Images
 

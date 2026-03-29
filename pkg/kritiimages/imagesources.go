@@ -10,6 +10,11 @@ import (
 
 // ImageSource represents an source to retrieve images from.
 type ImageSource interface {
+	// GetFile retrieves source file bytes as-is.
+	//
+	// In case of any error or no file found, `error` is returned.
+	GetFile(ctx context.Context, fileName string) ([]byte, error)
+
 	// GetImage retrieves the image with name `fileName` from the source.
 	// If the image is present it is returned as `image.Image` along with its
 	// format i.e. extension (JPEG, PNG or WEBP).

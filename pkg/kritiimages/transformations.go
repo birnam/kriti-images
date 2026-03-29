@@ -30,7 +30,13 @@ const (
 	Format
 	Quality
 	BorderRadius
+	Passthru
 )
+
+func HasPassthruOption(options map[TransformationOption]string) bool {
+	_, ok := options[Passthru]
+	return ok
+}
 
 func getFilters(options map[TransformationOption]string, destination *DestinationImage) ([]gift.Filter, error) {
 	filters := make([]gift.Filter, 0)
@@ -101,6 +107,8 @@ func getFilters(options map[TransformationOption]string, destination *Destinatio
 			if radiusFilter != nil {
 				filters = append(filters, radiusFilter)
 			}
+		case Passthru:
+			continue
 		default:
 			log.Warnf("unkonwn transformation option: %v", t)
 		}

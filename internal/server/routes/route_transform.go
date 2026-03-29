@@ -4,8 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"image/color"
+	"mime"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"time"
 
@@ -51,16 +53,20 @@ func BindRouteTransformation(server *fiber.App, k *kritiimages.KritiImages) {
 			return c.Status(http.StatusInternalServerError).SendString("failed to transform image")
 		}
 
-		format := dest.Format
-		switch strings.ToLower(format) {
-		case "jpg", "jpeg":
-			c.Set("Content-Type", "image/jpeg")
-		case "png":
-			c.Set("Content-Type", "image/png")
-		case "webp":
-			c.Set("Content-Type", "image/webp")
-		default:
-			return c.Status(http.StatusBadRequest).SendString("invalid image format requested")
+		if kritiimages.HasPassthruOption(options) {
+			c.Set("Content-Type", getPassthruContentType(imagePath, buffer.Bytes()))
+		} else {
+			format := dest.Format
+			switch strings.ToLower(format) {
+			case "jpg", "jpeg":
+				c.Set("Content-Type", "image/jpeg")
+			case "png":
+				c.Set("Content-Type", "image/png")
+			case "webp":
+				c.Set("Content-Type", "image/webp")
+			default:
+				return c.Status(http.StatusBadRequest).SendString("invalid image format requested")
+			}
 		}
 
 		// Set CDN-friendly caching headers
@@ -94,6 +100,10 @@ func getContextFromString(optionsStr string) (map[kritiimages.TransformationOpti
 	destination := kritiimages.DestinationImage{
 		BgColor: color.Transparent,
 		Quality: 100,
+	}
+
+	if containsPassthruOption(options) {
+		return map[kritiimages.TransformationOption]string{kritiimages.Passthru: ""}, &destination, nil
 	}
 
 	trValues := make(map[kritiimages.TransformationOption]string)
@@ -141,7 +151,18 @@ func getContextFromString(optionsStr string) (map[kritiimages.TransformationOpti
 //
 // return meaningful errors, they are sent as response as is
 func processOption(optStr string) (kritiimages.TransformationOption, string, error) {
-	parts := strings.Split(optStr, "=")
+	optStr = strings.TrimSpace(optStr)
+	parts := strings.SplitN(optStr, "=", 2)
+
+	if len(parts) == 1 {
+		key := parts[0]
+		if isPassthruAlias(key) {
+			return kritiimages.Passthru, "", nil
+		}
+
+		return -1, "", fmt.Errorf("invalid option format: %s", optStr)
+	}
+
 	if len(parts) != 2 {
 		return -1, "", fmt.Errorf("invalid option format: %s", optStr)
 	}
@@ -181,6 +202,59 @@ func processOption(optStr string) (kritiimages.TransformationOption, string, err
 	case "radius":
 		return kritiimages.BorderRadius, value, nil
 	default:
+		if isPassthruAlias(key) {
+			return kritiimages.Passthru, value, nil
+		}
 		return -1, "", fmt.Errorf("unknown option: %s", key)
 	}
+}
+
+func containsPassthruOption(options []string) bool {
+	for _, optStr := range options {
+		optStr = strings.TrimSpace(optStr)
+		if optStr == "" {
+			continue
+		}
+
+		parts := strings.SplitN(optStr, "=", 2)
+		key := strings.TrimSpace(parts[0])
+		if isPassthruAlias(key) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func isPassthruAlias(key string) bool {
+	switch strings.ToLower(strings.TrimSpace(key)) {
+	case "passthru", "pass", "passthrough", "orig", "original", "none":
+		return true
+	default:
+		return false
+	}
+}
+
+func getPassthruContentType(imagePath string, buffer []byte) string {
+	sniffed := http.DetectContentType(buffer)
+
+	extType := ""
+	if parsedURL, err := url.Parse(imagePath); err == nil {
+		extType = mime.TypeByExtension(strings.ToLower(path.Ext(parsedURL.Path)))
+	}
+	if extType == "" {
+		extType = mime.TypeByExtension(strings.ToLower(path.Ext(imagePath)))
+	}
+
+	if extType != "" && (sniffed == "application/octet-stream" || strings.HasPrefix(sniffed, "text/plain") || strings.HasPrefix(sniffed, "text/xml")) {
+		return extType
+	}
+	if sniffed == "" || sniffed == "application/octet-stream" {
+		if extType != "" {
+			return extType
+		}
+		return "application/octet-stream"
+	}
+
+	return sniffed
 }

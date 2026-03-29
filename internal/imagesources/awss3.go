@@ -21,10 +21,10 @@ type ImageSourceS3 struct {
 	Client *s3.Client
 }
 
-func (i *ImageSourceS3) GetImage(ctx context.Context, fileName string) (image.Image, string, error) {
+func (i *ImageSourceS3) GetFile(ctx context.Context, fileName string) ([]byte, error) {
 	cleanPath := filepath.Clean(fileName)
 	if strings.Contains(cleanPath, "..") {
-		return nil, "", fmt.Errorf("invalid image path")
+		return nil, fmt.Errorf("invalid image path")
 	}
 
 	resp, err := i.Client.GetObject(ctx, &s3.GetObjectInput{
@@ -32,21 +32,30 @@ func (i *ImageSourceS3) GetImage(ctx context.Context, fileName string) (image.Im
 		Key:    aws.String(cleanPath),
 	})
 	if err != nil {
-		return nil, "", fmt.Errorf("failed to get image from S3: %w", err)
+		return nil, fmt.Errorf("failed to get image from S3: %w", err)
 	}
 	defer resp.Body.Close()
 
 	buf := new(bytes.Buffer)
 	_, err = buf.ReadFrom(resp.Body)
 	if err != nil {
-		return nil, "", fmt.Errorf("failed to read image data: %w", err)
+		return nil, fmt.Errorf("failed to read image data: %w", err)
 	}
 
 	if err := validateImageSize(int64(buf.Len()), i.MaxFileSizeInBytes); err != nil {
+		return nil, err
+	}
+
+	return buf.Bytes(), nil
+}
+
+func (i *ImageSourceS3) GetImage(ctx context.Context, fileName string) (image.Image, string, error) {
+	rawFile, err := i.GetFile(ctx, fileName)
+	if err != nil {
 		return nil, "", err
 	}
 
-	img, format, err := image.Decode(bytes.NewReader(buf.Bytes()))
+	img, format, err := image.Decode(bytes.NewReader(rawFile))
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to decode image: %w", err)
 	}
